@@ -275,8 +275,15 @@ function fetchManifest() {
 }
 
 // ---- view models ----
+// Prefixes that hold the studio's working files rather than catalogue assets.
+const WORKING_PREFIXES = ["studio-images/"];
+function isWorkingFile(key) { return WORKING_PREFIXES.some(p => String(key).startsWith(p)); }
+let showWorking = false;    // toggled from the count line
+let hiddenWorking = 0;      // recounted on every buildCards()
+
 function buildCards() {
   const out = [];
+  hiddenWorking = 0;
   const referenced = new Set(["manifest.json"]);
   const fileKeys = new Set(lastFiles.map(f => f.key));
 
@@ -300,6 +307,13 @@ function buildCards() {
   }
   for (const f of lastFiles) {
     if (referenced.has(f.key) || !isImage(f)) continue;
+    // Working files, not library assets. The social campaign studio writes ONE
+    // PNG per image generation to studio-images/ — every rejected attempt
+    // included — and nothing ever deletes them. They are unreferenced by the
+    // manifest, so they land here, and this list sorts newest-first, which put
+    // every AI iteration above the real job photos. Hidden by default, with a
+    // count and a toggle so nothing is silently dropped.
+    if (isWorkingFile(f.key)) { hiddenWorking++; if (!showWorking) continue; }
     const tags = csv(f.tags);
     const fv = {}; FACETS.forEach(fa => fv[fa.key] = []);
     fv.tags = tags;
@@ -412,7 +426,19 @@ function renderGrid() {
   document.querySelector(".more").classList.toggle("hidden", hits.length <= limit);
   document.getElementById("empty").classList.toggle("hidden", hits.length > 0 || cards.length === 0);
   const nSel = FACETS.reduce((n, f) => n + filters[f.key].size, 0);
-  document.getElementById("count").textContent = hits.length + " of " + cards.length + " images" + (nSel ? " · " + nSel + " filter" + (nSel > 1 ? "s" : "") : "");
+  const countEl = document.getElementById("count");
+  countEl.textContent = hits.length + " of " + cards.length + " images" + (nSel ? " · " + nSel + " filter" + (nSel > 1 ? "s" : "") : "");
+  // Say what is being held back, and offer it, rather than quietly omitting it.
+  if (hiddenWorking || showWorking) {
+    countEl.appendChild(document.createTextNode(" · "));
+    const a = document.createElement("a");
+    a.href = "#";
+    a.textContent = showWorking
+      ? "hide " + hiddenWorking + " studio draft" + (hiddenWorking === 1 ? "" : "s")
+      : hiddenWorking + " studio draft" + (hiddenWorking === 1 ? "" : "s") + " hidden — show";
+    a.onclick = function (e) { e.preventDefault(); showWorking = !showWorking; buildAll(); };
+    countEl.appendChild(a);
+  }
   if (cards.length === 0) {
     document.getElementById("msg").textContent = "Library is empty — drop images above to upload.";
     document.getElementById("msg").classList.remove("hidden");
