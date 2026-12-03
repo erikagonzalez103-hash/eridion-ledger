@@ -19,6 +19,7 @@ body{font-family:'DM Sans',sans-serif;background:#0E1E35;color:#F5F5F5;min-heigh
 .sync-badge.sync-ok{border-color:#3CA83C;color:#3CA83C;}
 .sync-badge.sync-syncing{border-color:#F0B05A;color:#F0B05A;animation:pulse 1s infinite;}
 .sync-badge.sync-offline{border-color:#E24B4A;color:#E24B4A;}
+.sync-badge.sync-conflict{border-color:#F0B05A;color:#F0B05A;}
 .sync-badge.sync-local{border-color:#2A4A6A;color:#5A7A99;}
 .hdr-btn{font-family:inherit;font-size:9px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;background:#0A1728;border:1px solid #2A4A6A;border-radius:20px;padding:5px 12px;color:#5A7A99;cursor:pointer;transition:border-color .2s,color .2s;}
 .hdr-btn:hover{border-color:#3CA83C;color:#3CA83C;}
@@ -1583,22 +1584,38 @@ function setSyncStatus(state, detail) {
   var el = document.getElementById('sync-badge'); if (!el) return;
   el.className = 'sync-badge sync-' + state;
   el.title = detail || '';
-  el.textContent = state === 'ok' ? 'Cloud ✓' : state === 'syncing' ? 'Saving…' : state === 'offline' ? 'Offline — local only' : 'Local only';
+  el.textContent = state === 'ok' ? 'Cloud ✓' : state === 'syncing' ? 'Saving…' : state === 'offline' ? 'Offline — local only' : state === 'conflict' ? 'Not saved — reload' : 'Local only';
 }
 
 var _syncTimer = null, _syncInFlight = false, _syncQueued = false, _syncReady = false, _syncDirty = false;
+// Two-computer safety. _cloudBase = the cloud version this page last loaded or
+// saved; every save says so, and the worker refuses (409 conflict) if someone
+// else saved in between. Then this page stops saving and asks for a reload.
+var _cloudBase = null, _syncBlocked = false, _syncPending = false, _lastSyncedJson = null;
 
 function scheduleCloudSync() {
+  if (_syncBlocked) { showSyncConflict(); return; } // keep refusing until reload
   if (!_syncReady) { _syncDirty = true; return; } // hold pushes until the initial pull has settled
+  _syncPending = true;
   clearTimeout(_syncTimer);
   _syncTimer = setTimeout(pushCloudSync, 1500);
   setSyncStatus('syncing');
 }
 
 function pushCloudSync() {
+  if (_syncBlocked) return;
   if (_syncInFlight) { _syncQueued = true; return; }
   _syncInFlight = true;
   var payload = { updatedAt: new Date().toISOString(), stores: ledgerSnapshot() };
+  var storesJson = JSON.stringify(payload.stores);
+  if (_cloudBase !== null && storesJson === _lastSyncedJson) {
+    // Nothing actually changed since the last load/save — don't bump the cloud
+    // version (that would make the other computer's next save a "conflict").
+    _syncInFlight = false; _syncPending = false;
+    setSyncStatus('ok', 'In sync with cloud');
+    return;
+  }
+  if (_cloudBase !== null) payload.baseUpdatedAt = _cloudBase;
   if (_cloudHadData && !snapshotHasData(payload.stores)) {
     // This browser is empty but the cloud has real data — never push emptiness
     // over it. (Restore from cloud happens on next load, or via ⬆ Restore.)
@@ -1608,7 +1625,16 @@ function pushCloudSync() {
   }
   fetch(HQ_WORKER + '/ledger/data', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) })
     .then(function(r){
+      if (r.status === 409) {
+        return r.json().catch(function(){ return {}; }).then(function(j){
+          if (j && j.conflict) { handleSyncConflict(payload.stores); return; }
+          throw new Error(j && j.error ? j.error : 'HTTP 409');
+        });
+      }
       if (!r.ok) throw new Error('HTTP ' + r.status);
+      _cloudBase = payload.updatedAt;
+      _lastSyncedJson = storesJson;
+      if (!_syncQueued) _syncPending = false;
       try { localStorage.setItem(LEDGER_META_KEY, payload.updatedAt); } catch(e) {}
       setSyncStatus('ok', 'Last saved to cloud ' + new Date().toLocaleTimeString());
     })
@@ -1618,6 +1644,79 @@ function pushCloudSync() {
       if (_syncQueued) { _syncQueued = false; scheduleCloudSync(); }
     });
 }
+
+// Someone else saved from another computer since this page loaded. Stop
+// saving (so neither person's work is overwritten), keep a copy of this
+// browser's unsaved version, and ask for a reload.
+var LEDGER_CONFLICT_KEY = 'eg_ledger_conflict_copy';
+function handleSyncConflict(stores) {
+  _syncBlocked = true; _syncQueued = false; clearTimeout(_syncTimer);
+  try { localStorage.setItem(LEDGER_CONFLICT_KEY, JSON.stringify({ savedAt: new Date().toISOString(), stores: stores })); } catch(e) {}
+  setSyncStatus('conflict', 'Not saved: the ledger was changed on another computer. Reload to get the latest.');
+  showSyncConflict();
+}
+
+function syncBanner(id, html) {
+  var el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement('div');
+    el.id = id;
+    el.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;max-width:620px;width:calc(100% - 32px);background:#111D33;color:#E8EEF5;border:1.5px solid #F0B05A;border-radius:12px;padding:14px 18px;font-size:13px;line-height:1.5;box-shadow:0 8px 28px rgba(0,0,0,.45);';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = html;
+  return el;
+}
+var SYNC_BTN = 'margin:10px 8px 0 0;padding:7px 14px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;';
+
+function showSyncConflict() {
+  var b = syncBanner('sync-conflict-banner',
+    '<div style="font-weight:700;color:#F0B05A;margin-bottom:4px;">Your last change was not saved</div>' +
+    'Someone saved changes to the Ledger from another computer after this page was opened. ' +
+    'To avoid wiping out their work, this page has stopped saving. ' +
+    'Download your unsaved version first if you need it, then reload and re-enter your change.<br>' +
+    '<button id="sync-dl" style="' + SYNC_BTN + 'background:transparent;color:#E8EEF5;border:1px solid #5A7A99;">&#8595; Download my unsaved version</button>' +
+    '<button id="sync-reload" style="' + SYNC_BTN + 'background:#2D6A4F;color:#fff;border:1px solid #40916C;">Reload with the latest</button>');
+  b.querySelector('#sync-dl').onclick = downloadConflictCopy;
+  b.querySelector('#sync-reload').onclick = reloadFromCloud;
+}
+
+function downloadConflictCopy() {
+  var c = null;
+  try { c = JSON.parse(localStorage.getItem(LEDGER_CONFLICT_KEY) || 'null'); } catch(e) {}
+  var payload = { app:'eridion-ledger', version:1, exportedAt:(c && c.savedAt) || new Date().toISOString(), stores:(c && c.stores) || ledgerSnapshot() };
+  var blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'eridion-ledger-UNSAVED-' + todayStr() + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(a.href);
+}
+
+// Forget this browser's sync stamp so the next load adopts the cloud copy.
+function reloadFromCloud() {
+  try { localStorage.removeItem(LEDGER_META_KEY); } catch(e) {}
+  location.reload();
+}
+
+// Coming back to this tab: if someone else saved meanwhile and this page has
+// nothing waiting to save, offer a reload before any edits collide.
+function checkCloudChanged() {
+  if (document.visibilityState !== 'visible' || !_syncReady || _syncBlocked || _cloudBase === null) return;
+  fetch(HQ_WORKER + '/ledger/data')
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(data){
+      if (!data || !data.updatedAt || data.updatedAt === _cloudBase || _syncBlocked) return;
+      if (_syncPending || _syncInFlight) return; // the save itself will report a conflict
+      var b = syncBanner('sync-stale-banner',
+        '<div style="font-weight:700;color:#F0B05A;margin-bottom:4px;">The Ledger was updated on another computer</div>' +
+        'Reload before you make changes, so you are working on the latest version.<br>' +
+        '<button id="sync-stale-reload" style="' + SYNC_BTN + 'background:#2D6A4F;color:#fff;border:1px solid #40916C;">Reload now</button>');
+      b.querySelector('#sync-stale-reload').onclick = reloadFromCloud;
+    })
+    .catch(function(){});
+}
+document.addEventListener('visibilitychange', checkCloudChanged);
 
 function pullCloudSync() {
   fetch(HQ_WORKER + '/ledger/data')
@@ -1644,9 +1743,14 @@ function pullCloudSync() {
         return;
       }
       // Local is current (or cloud empty) — enable pushes and upload local state.
+      _cloudBase = (data && data.updatedAt) || '';
+      _lastSyncedJson = data && data.stores ? JSON.stringify(data.stores) : null;
       _syncReady = true;
       setSyncStatus(data ? 'ok' : 'local', data ? 'In sync with cloud' : 'First sync pending');
-      scheduleCloudSync();
+      // Only upload if this browser actually has something newer. Re-saving an
+      // unchanged copy on every page load would bump the cloud version and make
+      // the other computer's next save look like a conflict.
+      if (!data || !data.updatedAt || localAt > data.updatedAt || _syncDirty) scheduleCloudSync();
     })
     .catch(function(e){
       _syncReady = true; // stay usable offline; pushes will surface the failure
