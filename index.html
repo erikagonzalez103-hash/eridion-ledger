@@ -1085,9 +1085,14 @@ tfoot td{background:#0A1728;font-weight:600;border-top:2px solid #2A4A6A;}
 // Subs and Tax held; Profit absorbs the difference. Employer payroll tax (~1%) is
 // paid from Tax Reserve. Debt bucket (5%) is carved out of Profit until the
 // Capital One CC, USAA CC and Mortgage 2 are paid off — then it returns to Profit.
+// Jan 2027 change (Financial Strategy for 2027, from Xero Nov 2025 – Oct 2026 actuals):
+// Materials 42% (ran 41.7%), Subs 14% (13.8%), OPEX 20.25% (overhead 17.25% + meals,
+// Arkansas travel, marketing), Owner's Comp 12.1% (~$77K W-2), Tax 7.5% (sales tax on
+// materials 3.6% + employer payroll tax 1% + pass-through income tax), Debt 2.5%, Profit 1.65%.
 var TAP_SCHEDULE = [
   {from:'2000-01-01', profit:.127, owners:.107, tax:.17, opex:.135, mat:.318, subs:.143, debt:0},
-  {from:'2026-11-01', profit:.027, owners:.117, tax:.17, opex:.135, mat:.358, subs:.143, debt:.05}
+  {from:'2026-11-01', profit:.027, owners:.117, tax:.17, opex:.135, mat:.358, subs:.143, debt:.05},
+  {from:'2027-01-01', profit:.0165, owners:.121, tax:.075, opex:.2025, mat:.42, subs:.14, debt:.025}
 ];
 function pctFor(ds) {
   ds = ds || todayStr();
