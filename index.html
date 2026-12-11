@@ -1107,6 +1107,11 @@ var BUCKET_COLORS  = {profit:'#3CA83C', owners:'#5599CC', tax:'#F0B05A', opex:'#
 var BUCKET_LABELS  = {profit:'Profit', owners:"Owner's Comp", tax:'Tax Reserve', opex:'OPEX', materials:'Materials', subs:'Subs', debt:'Debt Paydown'};
 var BUCKET_ACCTS   = {profit:'...6180', owners:'...7799', tax:'...8710', opex:'...2122', materials:'...6985', subs:'...4814', debt:'(open new acct)'};
 var BUCKET_KEYS    = ['profit','owners','tax','opex','materials','subs','debt'];
+// Monthly overhead OPEX must cover. From the Dec 2026 overhead review (Xero, cash basis, Nov 2025–Oct 2026):
+// core $5,701 + truck & field $2,309 + truck payment $831 + home office (50% of HOA/electric/water) $296.
+// Update after each June/December review.
+var OVERHEAD_MONTHLY = 9136.59;
+var OVERHEAD_SOURCE  = 'Overhead review, Dec 2026 (Xero Nov 2025 – Oct 2026)';
 var BUCKET_CLASSES = {profit:'bc-p', owners:'bc-o', tax:'bc-t', opex:'bc-x', materials:'bc-m', subs:'bc-s', debt:'bc-d'};
 var BVA_CLASSES    = {profit:'bva-p', owners:'bva-o', tax:'bva-t', opex:'bva-x', materials:'bva-m', subs:'bva-s', debt:'bva-d'};
 
@@ -2808,6 +2813,17 @@ function renderBuckets() {
         'Due / pending: <span style="color:#F0B05A">-'+fmt(b.pending,0)+'</span><br>' +
         'Projected: <span style="color:'+(b.projected>=0?'#3CA83C':'#E24B4A')+'">'+(b.projected<0?'-':'')+fmt(Math.abs(b.projected),0)+'</span>' +
       '</div>' +
+      (bk==='opex' ? (function(){
+        var h = '<div class="bc-detail" title="'+OVERHEAD_SOURCE+'" style="margin-top:6px;padding-top:6px;border-top:1px solid #2A4A6A;">' +
+          'Overhead need: <span style="color:#9B7DD8">'+fmt(OVERHEAD_MONTHLY,0)+'/mo</span>';
+        if (mv!=='all') {
+          var gap = b.allocated - OVERHEAD_MONTHLY;
+          h += '<br>' + (gap>=0
+            ? '<span style="color:#3CA83C">Covered (+'+fmt(gap,0)+')</span>'
+            : '<span style="color:#E24B4A">Short '+fmt(-gap,0)+' this month</span>');
+        }
+        return h + '</div>';
+      })() : '') +
       '<div class="bc-bar-track"><div class="bc-bar-fill" style="width:'+fillPct+'%"></div></div>' +
       '<div class="bc-actual-row">' +
         '<span class="bc-actual-lbl">Bank balance:</span>' +
