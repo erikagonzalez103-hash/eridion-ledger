@@ -378,6 +378,26 @@ tfoot td{background:#0A1728;font-weight:600;border-top:2px solid #2A4A6A;}
 .gd-row{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid #1E3A5A;color:#D0DDE8;}
 .gd-row strong{font-weight:600;}
 @media (max-width:900px){.gd-debts{grid-template-columns:1fr;}}
+/* BUDGET */
+.bg-top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;}
+.bg-seg{display:inline-flex;border:1px solid #2A4A6A;border-radius:5px;overflow:hidden;}
+.bg-seg button{background:transparent;border:none;color:#7C9AB5;font-family:inherit;font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;padding:7px 14px;cursor:pointer;}
+.bg-seg button.on{background:#3CA83C;color:#0E1E35;}
+.bg-in{background:#0E1E35;border:1px solid #2A4A6A;border-radius:4px;padding:4px 7px;color:#F5F5F5;font-family:'DM Sans',sans-serif;font-size:11px;width:90px;text-align:right;}
+.bg-in.name{width:100%;min-width:150px;text-align:left;}
+.bg-in:focus{border-color:#3CA83C;outline:none;}
+.bg-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px;}
+.bg-tile{background:#152844;border:1px solid #2A4A6A;border-radius:8px;padding:12px 14px;}
+.bg-tile .v{font-family:'DM Serif Display',serif;font-size:22px;color:#F5F5F5;}
+.bg-tile .l{font-size:9px;letter-spacing:2px;color:#5A7A99;text-transform:uppercase;margin-top:2px;}
+.bg-tile .s{font-size:10px;color:#7C9AB5;margin-top:4px;line-height:1.4;}
+.bg-grp td{background:#0E1E35;color:#9BAFC0;font-size:9px;font-weight:600;letter-spacing:2px;text-transform:uppercase;}
+.bg-tot td{font-weight:600;color:#F5F5F5;border-top:1px solid #2A4A6A;}
+.bg-good{color:#7DD87D;} .bg-bad{color:#F07070;font-weight:600;} .bg-muted{color:#5A7A99;}
+.bg-ready{border-radius:6px;padding:10px 14px;font-size:11px;line-height:1.6;display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+.bg-ready.yes{background:rgba(60,168,60,.1);border:1px solid rgba(60,168,60,.3);color:#7DD87D;}
+.bg-ready.no{background:rgba(240,176,90,.1);border:1px solid rgba(240,176,90,.3);color:#F0B05A;}
+@media (max-width:900px){.bg-tiles{grid-template-columns:1fr 1fr;}}
 </style>
 <nav class="hq-nav">
   <span class="hq-nav-brand">ERIDION HQ</span>
@@ -420,6 +440,7 @@ tfoot td{background:#0A1728;font-weight:600;border-top:2px solid #2A4A6A;}
   <div class="tab" onclick="showTab('distribute',this)">Distribute</div>
   <div class="tab" id="ap-tab" onclick="showTab('accountable',this)">Accountable Plan<span id="ap-tab-flag"></span></div>
   <div class="tab" id="gd-tab" onclick="showTab('guard',this)">Owner Pay &amp; Debt<span id="gd-tab-flag"></span></div>
+  <div class="tab" onclick="showTab('budget',this)">Budget</div>
   <div class="tab" onclick="showTab('ledger',this)">Ledger</div>
   <div class="tab" onclick="showTab('buckets',this)">Buckets</div>
   <div class="tab" onclick="showTab('cashflow',this)">Cash Flow</div>
@@ -826,6 +847,21 @@ tfoot td{background:#0A1728;font-weight:600;border-top:2px solid #2A4A6A;}
     <div class="card-title-row"><div class="card-title">Debt Activity</div><button class="btn-secondary" style="font-size:10px;" onclick="gdEditDebts()">Edit debts / order</button></div>
     <div class="tbl-wrap" id="gd-events"></div>
   </div>
+</div>
+
+<!-- BUDGET -->
+<div class="panel" id="panel-budget">
+  <div class="card">
+    <div class="bg-top">
+      <div style="display:flex;gap:10px;align-items:center;">
+        <select id="bg-month" class="fsel" onchange="renderBudget()"></select>
+        <div class="bg-seg"><button id="bg-v-biz" onclick="bgView('biz')">Eridion</button><button id="bg-v-home" onclick="bgView('home')">Personal</button></div>
+      </div>
+      <div style="font-size:10px;color:#5A7A99;">Budget amounts are monthly. Click any amount or name to change it; changes save automatically.</div>
+    </div>
+    <div id="bg-ready" style="margin-top:12px;"></div>
+  </div>
+  <div id="bg-body"></div>
 </div>
 
 <!-- LEDGER -->
@@ -1566,7 +1602,8 @@ var HQ_WORKER = 'https://frosty-base-f01e.erikagonzalez103.workers.dev';
 var LEDGER_SYNC_KEYS = [
   'eg_income_v1','eg_expense_v1','eg_dist_v1','eg_actual_v1','eg_forecast_v1',
   'eridion_bill_schedule_v1','eridion_bills_v1','eridion_bills_cash_v1',
-  'eridion_cashflow_settings_v1','eg_accountable_v1','eg_debt_v1','eg_guard_v1'
+  'eridion_cashflow_settings_v1','eg_accountable_v1','eg_debt_v1','eg_guard_v1',
+  'eg_budget_v1'
 ];
 var LEDGER_META_KEY = 'eg_ledger_synced_at';
 
@@ -2696,6 +2733,7 @@ function showTab(name, el) {
   if (name==='distribute') renderRecentDist();
   if (name==='accountable') renderAccountable();
   if (name==='guard') renderGuard();
+  if (name==='budget') renderBudget();
   if (name==='bills')      renderBills();
   if (name==='forecast')  { autorollForecasts(); renderForecast(); refreshBuilderDatalist(); }
   if (name==='xero') {
@@ -4270,6 +4308,275 @@ function gdRenderChart(start, now, monthly) {
 }
 function gdInit() { gdLoad(); gdUpdateTabFlag(); }
 
+// ─── BUDGET (Eridion + Personal) ─────────────────────────────
+// Monthly budgets from the 2027 Financial Strategy (Dec 2026). Stored in its own
+// key (eg_budget_v1) and cloud-synced like the rest; it never touches ledger
+// records. Actuals for Eridion come from paid expenses and income already in
+// the Ledger; personal actuals are typed in by hand. The worker emails the
+// budgets + next month's forecast on the 1st, but only for a month marked ready.
+var BUDGET_KEY = 'eg_budget_v1';
+var BG = null, BG_VIEW = 'biz';
+var BG_REAL = 0.9916; // share of sales left after Stripe fees (Nov 2025 – Oct 2026)
+var BG_BUCKETS = [
+  {b:'opex',   pctKey:'opex', label:'OPEX'},
+  {b:'owners', pctKey:'owners', label:"Owner's Comp"},
+  {b:'tax',    pctKey:'tax', label:'Tax'},
+  {b:'debt',   pctKey:'debt', label:'Debt Paydown'}
+];
+function bgDefaults() {
+  var o = function(id, g, name, amt){ return {id:id, b:'opex', g:g, name:name, amt:amt}; };
+  return {
+    v: 1, salesTarget: 53400, breakEven: 43400,
+    biz: [
+      // Core overhead and truck & field: overhead review, Dec 2026 (Xero Nov 2025 – Oct 2026 ÷ 12)
+      o('ins','Core overhead','Insurance (GL & auto)',1486),
+      o('health','Core overhead','Health insurance (business pays; confirm with Tara)',683),
+      o('soft','Core overhead','Software',1182),
+      o('book','Core overhead','Bookkeeper',1133),
+      o('stor','Core overhead','Storage / rent',559),
+      o('phone','Core overhead','Phone & internet',396),
+      o('office','Core overhead','Office supplies',189),
+      o('web','Core overhead','Website',95),
+      o('dues','Core overhead','Dues',87),
+      o('payfee','Core overhead','Payroll fees, postage, other',47),
+      o('od','Core overhead','Overdraft fees (goal: $0)',0),
+      o('repair','Truck & field','Auto repairs',777),
+      o('gas','Truck & field','Gas',749),
+      o('tools','Truck & field','Small tools',656),
+      o('tolls','Truck & field','Tolls',105),
+      o('park','Truck & field','Parking',23),
+      o('truck','Truck & field','Truck payment',831),
+      o('homeoff','Accountable plan','Home-office reimbursement ($148 each)',296),
+      o('meals','Flexible (pause in a slow month)','Meals',786),
+      o('artravel','Flexible (pause in a slow month)','Arkansas travel & lodging',421),
+      o('mkt','Flexible (pause in a slow month)','Marketing & training',171),
+      o('unsorted','Flexible (pause in a slow month)','Other / not yet sorted',174),
+      {id:'pay-e', b:'owners', name:'Payroll — Erika (gross, 1st & 15th)', amt:2546},
+      {id:'pay-d', b:'owners', name:'Payroll — Dion (gross, 1st & 15th)', amt:3770},
+      {id:'ptax', b:'tax', name:'Employer payroll tax', amt:533},
+      {id:'stax', b:'tax', name:'Sales tax (TX & AR, due the 20th)', amt:1903},
+      {id:'est',  b:'tax', name:'Federal estimated tax (Jan, Apr, Jun, Sep)', amt:3100, months:[1,4,6,9]},
+      {id:'beyond', b:'debt', name:'Beyond — USAA card (8th & 23rd)', amt:722},
+      {id:'m2',     b:'debt', name:'Mortgage 2', amt:263}
+    ],
+    // % of income after Stripe fees; starting values = last year's actuals (Xero Nov 2025 – Oct 2026)
+    pctLines: [{id:'mat', b:'materials', name:'Materials', pct:41.7}, {id:'sub', b:'subs', name:'Subs', pct:13.8}],
+    home: [
+      {id:'mort', name:'Mortgage (Knoll Manor)', amt:2293, due:1},
+      {id:'groc', name:'Groceries', amt:1250, due:0},
+      {id:'cad',  name:'Cadillac payment', amt:625.32, due:1},
+      {id:'hoa',  name:'HOA', amt:278.07, due:1},
+      {id:'apple',name:'Apple', amt:90, due:1},
+      {id:'gym',  name:'Gym & eye insurance', amt:62.61, due:1},
+      {id:'elec', name:'Electricity', amt:226.05, due:15},
+      {id:'water',name:'Water', amt:87.02, due:15},
+      {id:'cadins',name:'Cadillac insurance', amt:194.07, due:15},
+      {id:'tv',   name:'DirecTV', amt:134.21, due:15},
+      {id:'pet',  name:'Pet insurance', amt:65.98, due:15},
+      {id:'dental',name:'Dental insurance', amt:15, due:15}
+    ],
+    split: {erika:50, dion:50}, // household money is pooled 50/50
+    pay: {erika:{gross:2546, fica:195, wh:163, reimb:148}, dion:{gross:3770, fica:288, wh:242, reimb:148}},
+    mine: {erika:[{id:'spend', name:'Gas, eating out & personal', amt:201}], dion:[{id:'spend', name:'Gas, eating out & personal', amt:201}]},
+    goals: [
+      {id:'aus', name:'Australia trip (June 2027)', target:10000, by:'2027-06-01', saved:0, note:'Points + savings + the Jan – May monthly distributions'},
+      {id:'emerg', name:'Emergency fund (3 months of household bills)', target:15963, by:'2027-12-31', saved:0, note:''},
+      {id:'cushion', name:'Jan 1 cushion (joint account)', target:1259, by:'2026-12-31', saved:0, note:'Covers the first 1st-of-month bills before a 15th paycheck exists'}
+    ],
+    actual: {}, ready: {}
+  };
+}
+function bgLoad() {
+  try { var r = localStorage.getItem(BUDGET_KEY); if (r) BG = JSON.parse(r); } catch(e) {}
+  if (!BG || !BG.biz) BG = bgDefaults();
+  BG.actual = BG.actual || {}; BG.ready = BG.ready || {};
+}
+function bgSave() { try { localStorage.setItem(BUDGET_KEY, JSON.stringify(BG)); } catch(e) {} scheduleCloudSync(); }
+function bgYm(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); }
+function bgLabel(ym) { return MONTHS[+ym.slice(5,7)-1] + ' ' + ym.slice(0,4); }
+function bgNum(v) { var n = parseFloat(String(v).replace(/[$,]/g,'')); return isNaN(n) ? 0 : n; }
+function bgMoney(n) { return (n <= -0.5 ? '−' : '') + fmt(Math.abs(n) < 0.5 ? 0 : n, 0); }
+function bgDiff(budget, actual) { // spending: under budget is good
+  if (!actual) return '<span class="bg-muted">—</span>';
+  var d = budget - actual;
+  return d >= 0 ? '<span class="bg-good">' + fmt(d,0) + ' left</span>' : '<span class="bg-bad">' + fmt(-d,0) + ' over</span>';
+}
+function bgList(path) { var p = path.split('.'), o = BG; p.forEach(function(k){ o = o[k]; }); return o; }
+function bgSet(path, id, field, val) {
+  var it = bgList(path).filter(function(x){ return x.id === id; })[0]; if (!it) return;
+  it[field] = (field === 'name' || field === 'by' || field === 'note') ? String(val) : bgNum(val);
+  bgSave(); renderBudget();
+}
+function bgAdd(path, extra) {
+  var it = {id:'n' + Date.now(), name:'New line', amt:0};
+  Object.keys(extra || {}).forEach(function(k){ it[k] = extra[k]; });
+  bgList(path).push(it); bgSave(); renderBudget();
+}
+function bgDel(path, id) {
+  var list = bgList(path), i = list.map(function(x){ return x.id; }).indexOf(id);
+  if (i < 0 || !confirm('Remove "' + list[i].name + '" from the budget?')) return;
+  list.splice(i, 1); bgSave(); renderBudget();
+}
+function bgSetTop(field, val) { BG[field] = bgNum(val); bgSave(); renderBudget(); }
+function bgSetPct(id, val) { var it = BG.pctLines.filter(function(x){ return x.id === id; })[0]; if (it) { it.pct = bgNum(val); bgSave(); renderBudget(); } }
+function bgSetSplit(who, val) { var v = Math.max(0, Math.min(100, bgNum(val))); BG.split[who] = v; BG.split[who === 'erika' ? 'dion' : 'erika'] = 100 - v; bgSave(); renderBudget(); }
+function bgSetPay(who, field, val) { BG.pay[who][field] = bgNum(val); bgSave(); renderBudget(); }
+function bgSetActual(ym, key, val) { BG.actual[ym] = BG.actual[ym] || {}; if (String(val).trim() === '') delete BG.actual[ym][key]; else BG.actual[ym][key] = bgNum(val); bgSave(); renderBudget(); }
+function bgActual(ym, key) { return (BG.actual[ym] || {})[key]; }
+function bgView(v) { BG_VIEW = v; renderBudget(); }
+function bgToggleReady(ym) {
+  if (BG.ready[ym]) delete BG.ready[ym]; else BG.ready[ym] = new Date().toISOString();
+  bgSave(); renderBudget();
+}
+function bgAmt(line, ym) { return line.months ? (line.months.indexOf(+ym.slice(5,7)) >= 0 ? line.amt : 0) : line.amt; }
+function bgIn(path, id, field, val, cls) { return '<input class="bg-in' + (cls ? ' ' + cls : '') + '" value="' + apEsc(val) + '" onchange="bgSet(\'' + path + '\',\'' + id + '\',\'' + field + '\',this.value)"/>'; }
+function bgDelBtn(path, id) { return '<button class="ap-mini-btn danger" title="Remove" onclick="bgDel(\'' + path + '\',\'' + id + '\')">✕</button>'; }
+
+// Sales for a month: actual (Ledger income), forecast (open forecasts), target.
+function bgSales(ym) {
+  var lbl = bgLabel(ym);
+  var actual = incomes.filter(function(i){ return (i.date || '').slice(0,7) === ym; }).reduce(function(s,i){ return s + (Number(i.payment) || 0); }, 0);
+  var fc = forecasts.filter(function(f){ return f.month === lbl && f.status !== 'cancelled'; });
+  var forecast = fc.reduce(function(s,f){ return s + (Number(f.forecastAmount) || 0); }, 0);
+  return {actual:actual, forecast:forecast, jobs:fc.length, target:BG.salesTarget, basis: actual > 0 ? actual : forecast > 0 ? forecast : BG.salesTarget,
+          basisLbl: actual > 0 ? 'actual sales' : forecast > 0 ? 'the forecast' : 'the sales target'};
+}
+function bgSpent(ym, b) {
+  return expenses.filter(function(e){ return e.status === 'paid' && e.bucket === b && (e.date || '').slice(0,7) === ym; }).reduce(function(s,e){ return s + (Number(e.amount) || 0); }, 0);
+}
+function bgBizTotals(ym) {
+  var s = bgSales(ym), P = pctFor(ym + '-01'), out = {};
+  BG_BUCKETS.forEach(function(k){
+    var lines = BG.biz.filter(function(l){ return l.b === k.b; });
+    out[k.b] = {budget: lines.reduce(function(t,l){ return t + bgAmt(l, ym); }, 0),
+                // quarterly lines (estimated tax) are averaged: the account builds them up every month
+                need: lines.reduce(function(t,l){ return t + (l.months ? l.amt * l.months.length / 12 : l.amt); }, 0),
+                inflow: s.basis * BG_REAL * (P[k.pctKey] || 0), spent: bgSpent(ym, k.b)};
+  });
+  BG.pctLines.forEach(function(l){ var amt = s.basis * BG_REAL * l.pct / 100; out[l.b] = {budget: amt, need: amt, inflow: s.basis * BG_REAL * (P[l.b === 'materials' ? 'mat' : 'subs'] || 0), spent: bgSpent(ym, l.b)}; });
+  return {sales:s, buckets:out};
+}
+
+function renderBudget() {
+  if (!BG) bgLoad();
+  var sel = document.getElementById('bg-month');
+  if (!sel.options.length) {
+    var start = new Date(2026, 11, 1), now = new Date(), def = new Date(now.getFullYear(), now.getMonth() + (now.getDate() >= 20 ? 1 : 0), 1);
+    for (var i = 0; i < 25; i++) { var d = new Date(start.getFullYear(), start.getMonth() + i, 1), ym = bgYm(d); sel.innerHTML += '<option value="' + ym + '">' + bgLabel(ym) + '</option>'; }
+    sel.value = bgYm(def < start ? start : def);
+  }
+  var ym = sel.value;
+  document.getElementById('bg-v-biz').className = BG_VIEW === 'biz' ? 'on' : '';
+  document.getElementById('bg-v-home').className = BG_VIEW === 'home' ? 'on' : '';
+  // Ready-to-send box: always about NEXT month (the one the worker emails on the 1st).
+  var n = new Date(), nx = bgYm(new Date(n.getFullYear(), n.getMonth() + 1, 1)), r = BG.ready[nx];
+  document.getElementById('bg-ready').innerHTML = '<div class="bg-ready ' + (r ? 'yes' : 'no') + '"><span style="flex:1;min-width:240px;">' +
+    (r ?'✓ <strong>' + bgLabel(nx) + '</strong> is marked ready (' + new Date(r).toLocaleDateString('en-US',{month:'short',day:'numeric'}) + '). On the 1st, the budgets and forecast go to Erika, Dion and Tara.'
+       : '◷ <strong>' + bgLabel(nx) + '</strong> isn\'t marked ready yet. Update the forecast and budgets, then mark it ready. If it isn\'t marked by the 1st, only Erika gets a reminder; nothing goes to Dion or Tara.') +
+    '</span><button class="btn-secondary" style="font-size:10px;padding:5px 10px;" onclick="bgToggleReady(\'' + nx + '\')">' + (r ? 'Unmark' : 'Mark ' + bgLabel(nx) + ' ready to send') + '</button></div>';
+  document.getElementById('bg-body').innerHTML = BG_VIEW === 'biz' ? bgRenderBiz(ym) : bgRenderHome(ym);
+}
+
+function bgRenderBiz(ym) {
+  var T = bgBizTotals(ym), s = T.sales;
+  var tile = function(v, l, sub){ return '<div class="bg-tile"><div class="v">' + v + '</div><div class="l">' + l + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>'; };
+  var fixed = BG_BUCKETS.reduce(function(t,k){ return t + T.buckets[k.b].budget; }, 0);
+  var html = '<div class="bg-tiles">' +
+    tile(fmt(s.target,0), 'Sales target', 'Break-even ' + fmt(BG.breakEven,0) + ' · <span style="cursor:pointer;text-decoration:underline dotted;" onclick="var v=prompt(\'Monthly sales target\',' + BG.salesTarget + ');if(v!=null)bgSetTop(\'salesTarget\',v)">change</span>') +
+    tile(s.forecast ? fmt(s.forecast,0) : '—', 'Forecast', s.jobs + ' job' + (s.jobs === 1 ? '' : 's') + ' on the Forecast tab' + (s.forecast && s.forecast < BG.breakEven ? ' · <span class="bg-bad">below break-even</span>' : '')) +
+    tile(s.actual ? fmt(s.actual,0) : '—', 'Collected so far', s.actual ? (s.actual >= BG.breakEven ? '<span class="bg-good">above break-even</span>' : fmt(BG.breakEven - s.actual,0) + ' to break-even') : 'from payments in the Ledger') +
+    tile(fmt(fixed,0), 'Fixed budget this month', 'OPEX, pay, tax and debt; Materials and Subs move with sales') + '</div>';
+  // Coverage: does each account's Profit First share cover its budget?
+  html += '<div class="card"><div class="card-title-row"><div class="card-title">Does each account cover its budget?</div><div style="font-size:10px;color:#5A7A99;">Money in = ' + s.basisLbl + ' (' + fmt(s.basis,0) + ') × the account\'s Profit First %</div></div>' +
+    '<div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Money in</th><th>Monthly need</th><th>Covers it?</th><th>Due this month</th><th>Spent so far</th><th>vs due</th></tr></thead><tbody>' +
+    BG_BUCKETS.concat(BG.pctLines.map(function(l){ return {b:l.b, label:l.name}; })).map(function(k){
+      var x = T.buckets[k.b], gap = x.inflow - x.need;
+      return '<tr><td><strong>' + k.label + '</strong></td><td>' + fmt(x.inflow,0) + '</td><td>' + fmt(x.need,0) + '</td><td>' +
+        (gap >= -0.5 ? '<span class="bg-good">✓ +' + fmt(Math.max(0,gap),0) + '</span>' : '<span class="bg-bad">✕ short ' + fmt(-gap,0) + '</span>') + '</td><td>' + fmt(x.budget,0) + '</td><td>' + (x.spent ? fmt(x.spent,0) : '<span class="bg-muted">—</span>') + '</td><td>' + bgDiff(x.budget, x.spent) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<div class="ap-note">"Monthly need" spreads the quarterly estimated tax across every month, because Tax has to build it up. "Spent so far" counts paid expenses in the Ledger dated in ' + bgLabel(ym) + '. Materials and Subs are a % of ' + s.basisLbl + ' after Stripe fees.</div></div>';
+  // Line-by-line budget
+  html += '<div class="card"><div class="card-title-row"><div class="card-title">Eridion budget — ' + bgLabel(ym) + '</div></div><div class="tbl-wrap"><table><thead><tr><th style="width:60%">Line</th><th>This month</th><th>Every month</th><th></th></tr></thead><tbody>';
+  BG_BUCKETS.forEach(function(k){
+    var lines = BG.biz.filter(function(l){ return l.b === k.b; }), lastG = null;
+    html += '<tr class="bg-grp"><td colspan="4">' + k.label + '</td></tr>';
+    lines.forEach(function(l){
+      if (l.g && l.g !== lastG) { html += '<tr><td colspan="4" style="color:#5A7A99;font-size:10px;padding-top:8px;">' + apEsc(l.g) + '</td></tr>'; lastG = l.g; }
+      html += '<tr><td>' + bgIn('biz', l.id, 'name', l.name, 'name') + '</td><td>' + (bgAmt(l, ym) ? fmt(bgAmt(l, ym),0) : '<span class="bg-muted">$0' + (l.months ? ' (not due)' : '') + '</span>') + '</td><td>' + bgIn('biz', l.id, 'amt', l.amt) + '</td><td>' + bgDelBtn('biz', l.id) + '</td></tr>';
+    });
+    html += '<tr class="bg-tot"><td>' + k.label + ' total <button class="ap-mini-btn" style="margin-left:8px;" onclick="bgAdd(\'biz\',{b:\'' + k.b + '\'})">+ Add line</button></td><td>' + fmt(T.buckets[k.b].budget,0) + '</td><td></td><td></td></tr>';
+  });
+  html += '<tr class="bg-grp"><td colspan="4">Materials &amp; Subs (% of income after Stripe fees)</td></tr>' + BG.pctLines.map(function(l){
+    return '<tr><td>' + apEsc(l.name) + '</td><td>' + fmt(T.buckets[l.b].budget,0) + '</td><td><input class="bg-in" style="width:60px;" value="' + l.pct + '" onchange="bgSetPct(\'' + l.id + '\',this.value)"/> %</td><td></td></tr>';
+  }).join('') + '</tbody></table></div>' +
+    '<div class="ap-note">Starting amounts come from the overhead review (Xero, Nov 2025 – Oct 2026, ÷ 12) and the 2027 Financial Strategy. Health insurance is new to the business for 2027 and was not in the overhead review. Overdraft fees are budgeted at $0: any fee shows up as over budget.</div></div>';
+  return html;
+}
+
+function bgRenderHome(ym) {
+  var P = BG.pay, home = BG.home;
+  var take = function(w){ return P[w].gross - P[w].fica - P[w].wh; };
+  var billTot = home.reduce(function(t,b){ return t + b.amt; }, 0);
+  var mineTot = function(w){ return BG.mine[w].reduce(function(t,l){ return t + l.amt; }, 0); };
+  var actIn = function(key){ var v = bgActual(ym, key); return '<input class="bg-in" placeholder="—" value="' + (v == null ? '' : v) + '" onchange="bgSetActual(\'' + ym + '\',\'' + key + '\',this.value)"/>'; };
+  var html = '';
+  // Paychecks
+  var payRow = function(lbl, f, neg){ return '<tr><td>' + lbl + '</td>' + ['erika','dion'].map(function(w){ return '<td>' + (neg ? '−' : '') + '<input class="bg-in" style="width:80px;" value="' + P[w][f] + '" onchange="bgSetPay(\'' + w + '\',\'' + f + '\',this.value)"/></td>'; }).join('') + '<td>' + (neg ? '−' : '') + fmt(P.erika[f] + P.dion[f],0) + '</td></tr>'; };
+  html += '<div class="ap-two"><div class="card"><div class="card-title-row"><div class="card-title">Monthly paychecks</div><div style="font-size:10px;color:#5A7A99;">paid on the 1st and 15th</div></div><div class="tbl-wrap"><table><thead><tr><th></th><th>Erika</th><th>Dion</th><th>Together</th></tr></thead><tbody>' +
+    payRow('Gross pay', 'gross') + payRow('Social Security & Medicare', 'fica', true) + payRow('Income tax withheld', 'wh', true) +
+    '<tr class="bg-tot"><td>Take-home</td><td>' + fmt(take('erika'),0) + '</td><td>' + fmt(take('dion'),0) + '</td><td>' + fmt(take('erika') + take('dion'),0) + '</td></tr>' +
+    payRow('Home-office reimbursement', 'reimb') + '</tbody></table></div><div class="ap-note">Update withholding from the first 2027 paystubs.</div></div>';
+  // What we keep: both paychecks go into the joint account, bills come out, the rest is split 50/50
+  var inTot = take('erika') + take('dion') + P.erika.reimb + P.dion.reimb;
+  var leftTot = inTot - billTot;
+  html += '<div class="card"><div class="card-title-row"><div class="card-title">What we keep</div><div style="font-size:10px;color:#5A7A99;">joint account · 50/50</div></div>' +
+    '<div class="gd-row"><span>Take-home + reimbursement, both of us</span><strong>' + fmt(inTot,0) + '</strong></div>' +
+    '<div class="gd-row"><span>&nbsp;&nbsp;− household bills</span><span>−' + fmt(billTot,0) + '</span></div>' +
+    '<div class="gd-row" style="margin-bottom:10px;"><span><strong>Left for personal spending</strong></span><strong class="' + (leftTot < 0 ? 'bg-bad' : 'bg-good') + '">' + bgMoney(leftTot) + '</strong></div>' +
+    ['erika','dion'].map(function(w){
+      var nm = w === 'erika' ? 'Erika' : 'Dion', l = leftTot / 2 - mineTot(w);
+      return '<div class="gd-row"><span>' + nm + ': half of what\'s left, minus personal budget (' + fmt(mineTot(w),0) + ')</span><strong class="' + (l < -5 ? 'bg-bad' : 'bg-good') + '">' + bgMoney(l) + ' unbudgeted</strong></div>';
+    }).join('') +
+    (function(){ // 1st/15th timing for the joint account
+      var first = home.filter(function(b){ return b.due === 1; }).reduce(function(t,b){ return t + b.amt; }, 0) + home.filter(function(b){ return b.due === 0; }).reduce(function(t,b){ return t + b.amt / 2; }, 0);
+      var carry = first - (take('erika') + take('dion')) / 2;
+      return carry > 0 ? '<div class="gd-lock no" style="margin-top:10px;">The paychecks on the 1st are ' + fmt(carry,0) + ' short of the bills due the 1st – 14th. Keep ' + fmt(carry,0) + ' from each 15th in the joint account for the next 1st.</div>' : '';
+    })() + '</div></div>';
+  // Household bills
+  var rows = home.map(function(b){
+    var a = bgActual(ym, 'home:' + b.id);
+    return '<tr><td>' + bgIn('home', b.id, 'name', b.name, 'name') + '</td><td><select class="fsel" onchange="bgSet(\'home\',\'' + b.id + '\',\'due\',this.value)">' +
+      [[1,'1st – 14th'],[15,'15th – 31st'],[0,'Half each']].map(function(o){ return '<option value="' + o[0] + '"' + (b.due === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
+      '<td>' + bgIn('home', b.id, 'amt', b.amt) + '</td><td>' + actIn('home:' + b.id) + '</td><td>' + (a == null ? '<span class="bg-muted">—</span>' : bgDiff(b.amt, a)) + '</td><td>' + bgDelBtn('home', b.id) + '</td></tr>';
+  }).join('');
+  var homeAct = home.reduce(function(t,b){ return t + (bgActual(ym, 'home:' + b.id) || 0); }, 0);
+  html += '<div class="card"><div class="card-title-row"><div class="card-title">Household bills — ' + bgLabel(ym) + '</div><button class="ap-mini-btn" onclick="bgAdd(\'home\',{due:15})">+ Add bill</button></div><div class="tbl-wrap"><table><thead><tr><th style="width:34%">Bill</th><th>Paid from</th><th>Budget</th><th>Actual</th><th>vs budget</th><th></th></tr></thead><tbody>' + rows +
+    '<tr class="bg-tot"><td>Total</td><td></td><td>' + fmt(billTot,0) + '</td><td>' + (homeAct ? fmt(homeAct,0) : '') + '</td><td>' + bgDiff(billTot, homeAct) + '</td><td></td></tr></tbody></table></div>' +
+    '<div class="ap-note">Paid from our joint account. Health insurance and phones are paid by the business. Mortgage 2 and the USAA card (Beyond) are paid from Debt Paydown. Type each bill\'s actual amount once it\'s paid.</div></div>';
+  // Personal budgets
+  html += '<div class="ap-two">' + ['erika','dion'].map(function(w){
+    var nm = w === 'erika' ? 'Erika' : 'Dion', path = 'mine.' + w;
+    return '<div class="card"><div class="card-title-row"><div class="card-title">' + nm + '\'s personal budget</div><button class="ap-mini-btn" onclick="bgAdd(\'' + path + '\')">+ Add line</button></div><div class="tbl-wrap"><table><thead><tr><th>Line</th><th>Budget</th><th>Actual</th><th></th></tr></thead><tbody>' +
+      BG.mine[w].map(function(l){ return '<tr><td>' + bgIn(path, l.id, 'name', l.name, 'name') + '</td><td>' + bgIn(path, l.id, 'amt', l.amt) + '</td><td>' + actIn(w + ':' + l.id) + '</td><td>' + bgDelBtn(path, l.id) + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div>';
+  }).join('') + '</div>';
+  // Savings goals, funded by monthly distributions
+  var qd = 0.5 * BG.salesTarget * BG_REAL * (pctFor('2027-01-01').profit || 0);
+  html += '<div class="card"><div class="card-title-row"><div class="card-title">Savings goals</div><button class="ap-mini-btn" onclick="bgAdd(\'goals\',{target:0,by:\'2027-12-31\',saved:0,note:\'\'})">+ Add goal</button></div>' +
+    '<div class="ap-note" style="margin:0 0 10px;">Paychecks leave little room to save, so goals are funded by the monthly distributions (about ' + fmt(qd,0) + ' a month at the sales target, on the 15th, split 50/50), points and savings we already have.</div>' +
+    '<div class="tbl-wrap"><table><thead><tr><th style="width:30%">Goal</th><th>Target</th><th>Saved</th><th>Still needed</th><th>By</th><th>Distributions before then</th><th>Gap</th><th></th></tr></thead><tbody>' +
+    BG.goals.map(function(g){
+      var need = Math.max(0, g.target - g.saved), today = todayStr();
+      var dists = [1,2,3,4,5,6,7,8,9,10,11,12].map(function(m){ return '2027-' + (m < 10 ? '0' : '') + m + '-15'; }).filter(function(d){ return d >= today && d <= g.by; }).length;
+      var gap = need - dists * qd;
+      return '<tr><td>' + bgIn('goals', g.id, 'name', g.name, 'name') + (g.note ? '<div class="bg-muted" style="font-size:9px;margin-top:2px;white-space:normal;">' + apEsc(g.note) + '</div>' : '') + '</td><td>' + bgIn('goals', g.id, 'target', g.target) + '</td><td>' + bgIn('goals', g.id, 'saved', g.saved) + '</td><td>' + fmt(need,0) + '</td>' +
+        '<td><input type="date" class="bg-in" style="width:120px;" value="' + apEsc(g.by) + '" onchange="bgSet(\'goals\',\'' + g.id + '\',\'by\',this.value)"/></td><td>' + dists + ' × ' + fmt(qd,0) + '</td><td>' + (need <= 0 ? '<span class="bg-good">✓ funded</span>' : gap > 0 ? '<span class="bg-bad">' + fmt(gap,0) + ' from savings/points</span>' : '<span class="bg-good">✓ covered</span>') + '</td><td>' + bgDelBtn('goals', g.id) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<div class="ap-note">Distributions can only cover one goal at a time; this table checks each goal on its own. Personal debts (USAA card, Mortgage 2) are paid from the business Debt Paydown account and tracked on the Owner Pay &amp; Debt tab' +
+    (function(){ var p = GD.debts.filter(function(d){ return d.kind === 'personal'; }); return p.length ? ': ' + p.map(function(d){ return apEsc(d.name) + ' ' + fmt(gdBalance(d),0); }).join(' · ') : ''; })() + '.</div></div>';
+  return html;
+}
+
 // ─── MISC ────────────────────────────────────────────────────
 function updateHdrCount() {
   var n=incomes.length;
@@ -4299,6 +4606,7 @@ document.getElementById('dist-date').value = todayStr();
 updateExpCats();
 apInit();
 gdInit();
+bgLoad();
 updateHdrCount();
 renderRecentExpense();
 renderRecentDist();
