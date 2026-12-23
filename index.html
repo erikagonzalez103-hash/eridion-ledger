@@ -3113,11 +3113,22 @@ function cfCollectPayments(week) {
 
   // 4. Started weeks (current + past): include actually-paid expenses
   if (week.startStr <= new Date().toISOString().slice(0, 10)) {
+    var xeroPaidBills = allBills.filter(function(b) { return b.status === 'Paid' && b.paid_via === 'xero'; });
     (typeof expenses !== 'undefined' ? expenses : []).forEach(function(e) {
       if (e.status !== 'paid') return;
       if (!cfInRange(e.date, week)) return;
       // auto-recorded ones came from a paid bill, already counted in step 1
       if (e.notes && e.notes.indexOf('Auto-recorded from Bills') === 0) return;
+      // same for a Xero payment that marked a bill paid and was then imported
+      if (e.xeroImport) {
+        var text = ((e.vendor || '') + ' ' + (e.notes || '')).toLowerCase();
+        var hit = xeroPaidBills.findIndex(function(b) {
+          var amt = Number(b.amount) || 0;
+          return b.paid_date === e.date && Math.abs(amt - (Number(e.amount) || 0)) <= Math.max(2, amt * 0.02) &&
+            xeroBillWords(b).some(function(w) { return text.indexOf(w) >= 0; });
+        });
+        if (hit >= 0) { xeroPaidBills.splice(hit, 1); return; }
+      }
       items.push({
         kind: 'expense_paid',
         label: e.vendor || 'Expense',
