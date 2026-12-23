@@ -916,7 +916,7 @@ tfoot td{background:#0A1728;font-weight:600;border-top:2px solid #2A4A6A;}
       </div>
     </div>
     <div style="font-size:11px;color:#5A7A99;margin-bottom:14px;">
-      Joins <strong style="color:#5599CC">Forecast</strong> (receipts) + <strong style="color:#CC5555">Bills</strong> + <strong style="color:#CCAA55">Order Tracker materials</strong> across the current month plus 2 weeks. Click any cell to see the underlying items.
+      Joins <strong style="color:#5599CC">Forecast</strong> (receipts) + <strong style="color:#CC5555">Bills</strong> + <strong style="color:#CCAA55">Order Tracker materials</strong> across the current month plus 2 weeks. Once a week is over, its receipts count only recorded income. Click any cell to see the underlying items.
     </div>
     <div id="cf-grid" style="overflow-x:auto;"></div>
     <div id="cf-drill" style="margin-top:14px;"></div>
@@ -3009,9 +3009,12 @@ function cfInRange(dateStr, week) {
 }
 
 function cfCollectReceipts(week) {
-  // Forecasts with expectedPayDate in this week
+  // Forecasts with expectedPayDate in this week. Once a week is over
+  // (rel < 0, by the local calendar) only recorded income counts, so money
+  // that never arrived stops inflating the running balance.
   var items = [];
-  (forecasts || []).forEach(function(f) {
+  var weekIsOver = week.rel < 0;
+  (weekIsOver ? [] : (forecasts || [])).forEach(function(f) {
     if (f.status === 'cancelled' || f.status === 'paid') return;
     if (!f.expectedPayDate) return;
     if (!cfInRange(f.expectedPayDate, week)) return;
