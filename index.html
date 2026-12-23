@@ -3046,48 +3046,63 @@ function cfCollectReceipts(week) {
   return { items: items, total: total };
 }
 
-function cfCollectPayments(week) {
-  var items = [];
+// Due date the Bills tab gives a scheduled bill (same rule as generateBillsForWeek)
+function cfScheduleDueDate(item, year, month, weekNum) {
+  var day = item.specific_day || Math.min((weekNum - 1) * 7 + 4, new Date(year, month + 1, 0).getDate());
+  return new Date(year, month, day).toISOString().slice(0, 10);
+}
 
-  // 1. Bills already generated in bills[] for this week
-  (typeof bills !== 'undefined' ? bills : []).forEach(function(b) {
-    if (b.status === 'Paid') return;
-    var inWeek = false;
-    if (b.year === week.year && b.month === week.month && b.week === week.weekOfMonth) inWeek = true;
-    else if (b.due_date && cfInRange(b.due_date, week)) inWeek = true;
-    if (!inWeek) return;
+function cfCollectPayments(week) {
+  // Money out = what was really paid, on the day it was paid, plus what is
+  // still open. Finished weeks show only real payments; anything open and
+  // overdue moves into the current week (the Bills tab rolls over the same way).
+  var items = [];
+  var weekIsOver = week.rel < 0;
+  function openInWeek(due) {
+    if (weekIsOver || !due) return false;
+    return cfInRange(due, week) || (week.rel === 0 && due < week.startStr);
+  }
+  var allBills = typeof bills !== 'undefined' ? bills : [];
+
+  // 1. Bills: paid ones on their paid date, open ones on their due date
+  allBills.forEach(function(b) {
+    var paid = b.status === 'Paid';
+    if (paid ? !cfInRange(b.paid_date || b.due_date, week) : !openInWeek(b.due_date)) return;
+    var overdue = !paid && b.due_date < week.startStr;
     items.push({
-      kind: 'bill',
+      kind: paid ? 'bill_paid' : 'bill',
       label: b.name,
       amount: Number(b.amount) || 0,
-      meta: b.category + (b.variable ? ' · variable' : ''),
+      meta: b.category + (paid ? (b.paid_date ? ' · paid ' + b.paid_date : ' · paid, no paid date, due ' + b.due_date) : (overdue ? ' · overdue, due ' + b.due_date : '')) + (b.variable ? ' · variable' : ''),
     });
   });
 
-  // 2. Bills NOT yet generated (future weeks 2+): synthesize from schedule
-  // Only do this if bills[] doesn't already have entries for this exact year/month/week
-  var alreadyHave = (typeof bills !== 'undefined' ? bills : []).some(function(b) {
-    return b.year === week.year && b.month === week.month && b.week === week.weekOfMonth;
-  });
-  if (!alreadyHave && typeof schedule !== 'undefined' && Array.isArray(schedule)) {
-    schedule.forEach(function(item) {
-      if (!item.weeks || !item.weeks.includes(week.weekOfMonth)) return;
-      items.push({
-        kind: 'projected_bill',
-        label: item.name + ' (projected)',
-        amount: Number(item.amount) || 0,
-        meta: item.category + ' · projected from schedule' + (item.variable ? ' · variable' : ''),
+  // 2. Scheduled bills not generated yet (future weeks), on the due date they will get
+  if (week.rel > 0 && typeof schedule !== 'undefined' && Array.isArray(schedule)) {
+    var months = [[week.start.getFullYear(), week.start.getMonth()]];
+    if (week.end.getMonth() !== week.start.getMonth()) months.push([week.end.getFullYear(), week.end.getMonth()]);
+    months.forEach(function(ym) {
+      schedule.forEach(function(item) {
+        (item.weeks || []).forEach(function(wn) {
+          if (!cfInRange(cfScheduleDueDate(item, ym[0], ym[1], wn), week)) return;
+          var generated = allBills.some(function(b) { return b.year === ym[0] && b.month === ym[1] && b.week === wn; });
+          if (generated) return;
+          items.push({
+            kind: 'projected_bill',
+            label: item.name + ' (projected)',
+            amount: Number(item.amount) || 0,
+            meta: item.category + ' · projected from schedule' + (item.variable ? ' · variable' : ''),
+          });
+        });
       });
     });
   }
 
-  // 3. Order Tracker materials with due_date in this week range
-  var orders = cfGetOrderTrackerOrders();
-  orders.forEach(function(o) {
-    if (!o.due_date) return;
-    var status = (o.status || '').toLowerCase();
-    if (status === 'paid') return;
-    if (!cfInRange(o.due_date, week)) return;
+  // 3. Order Tracker materials still open, on their due date. Overdue ones have
+  //    no pay date yet, so they are listed under the grid instead of guessed at.
+  cfGetOrderTrackerOrders().forEach(function(o) {
+    if ((o.status || '').toLowerCase() === 'paid') return;
+    if (weekIsOver || !cfInRange(o.due_date, week)) return;
     items.push({
       kind: 'material',
       label: (o.vendor || 'Vendor') + ' · ' + (o.po || o.vendor_wo || o.customer || 'order'),
@@ -3101,7 +3116,7 @@ function cfCollectPayments(week) {
     (typeof expenses !== 'undefined' ? expenses : []).forEach(function(e) {
       if (e.status !== 'paid') return;
       if (!cfInRange(e.date, week)) return;
-      // skip the ones that came from a bill we already counted via bills[]
+      // auto-recorded ones came from a paid bill, already counted in step 1
       if (e.notes && e.notes.indexOf('Auto-recorded from Bills') === 0) return;
       items.push({
         kind: 'expense_paid',
@@ -3196,6 +3211,17 @@ function renderCashFlow() {
   html += '</tr>';
   html += '</tbody></table>';
 
+  // Overdue vendor invoices are owed but have no pay date, so say so plainly
+  var thisWeek = cfWeeks.filter(function(w) { return w.isCurrent; })[0];
+  var overdueMats = thisWeek ? cfGetOrderTrackerOrders().filter(function(o) {
+    return (o.status || '').toLowerCase() !== 'paid' && o.due_date && o.due_date < thisWeek.startStr;
+  }) : [];
+  if (overdueMats.length) {
+    html += '<div style="font-size:11px;color:#CCAA55;padding:10px 12px;">Not counted above: ' +
+      cfFmt(overdueMats.reduce(function(t, o) { return t + (Number(o.amount) || 0); }, 0)) + ' in ' + overdueMats.length +
+      ' overdue Order Tracker invoices with no pay date yet.</div>';
+  }
+
   document.getElementById('cf-grid').innerHTML = html;
 
   // Reset drill panel
@@ -3223,12 +3249,12 @@ function cfDrill(weekIdx, kind) {
       '</tr></thead><tbody>';
     var kindLabel = {
       forecast: 'Forecast', income_recorded: 'Recorded Income',
-      bill: 'Bill (scheduled)', projected_bill: 'Bill (projected)',
+      bill: 'Bill (scheduled)', bill_paid: 'Bill (paid)', projected_bill: 'Bill (projected)',
       material: 'Material order', expense_paid: 'Expense (paid)',
     };
     var kindColor = {
       forecast: '#5599CC', income_recorded: '#3CA83C',
-      bill: '#CC5555', projected_bill: '#CCAA55',
+      bill: '#CC5555', bill_paid: '#9966CC', projected_bill: '#CCAA55',
       material: '#CC8855', expense_paid: '#9966CC',
     };
     data.items.forEach(function(it) {
